@@ -27,6 +27,10 @@ import {
   getRedistributedColorStops,
   evaluateCustomElevationColorRgb,
   resolveModelElevationBounds,
+  formatModelDisplayName,
+  formatFileSize,
+  detectGitHubRepoFromLocation,
+  parseRepositoryModelsManifest,
 } from './viewerLogic';
 
 test('default Z-axis exaggeration settings match specification', () => {
@@ -409,4 +413,54 @@ test('parseQgisColorMapText parses QGIS Color Map format and redistributes color
     domainMin: 150,
     domainMax: 500,
   });
+});
+
+test('repository models manifest parser and GitHub repository detection work for models/ folder', () => {
+  assert.equal(formatModelDisplayName('india_topographic_dem.glb'), 'India Topographic DEM');
+  assert.equal(formatFileSize(153600), '150 KB');
+
+  const detectedPages = detectGitHubRepoFromLocation(
+    'sudarshan.github.io',
+    '/3d-model-viewer/index.html'
+  );
+  assert.deepEqual(detectedPages, {
+    owner: 'sudarshan',
+    repo: '3d-model-viewer',
+  });
+
+  const parsedManifest = parseRepositoryModelsManifest({
+    folder: 'models',
+    models: [
+      {
+        fileName: 'india_topographic_dem.glb',
+        name: 'India Topographic DEM',
+        url: './models/india_topographic_dem.glb',
+        sizeBytes: 300000,
+      },
+      {
+        fileName: 'README.md',
+        url: './models/README.md',
+      },
+    ],
+  });
+  assert.equal(parsedManifest.length, 1);
+  assert.equal(parsedManifest[0].fileName, 'india_topographic_dem.glb');
+  assert.equal(parsedManifest[0].url, './models/india_topographic_dem.glb');
+
+  const parsedGhContents = parseRepositoryModelsManifest([
+    {
+      name: 'haryana_elevation_dem.glb',
+      type: 'file',
+      size: 299900,
+      download_url: 'https://raw.githubusercontent.com/user/repo/main/models/haryana_elevation_dem.glb',
+    },
+    {
+      name: 'notes.txt',
+      type: 'file',
+      size: 120,
+    },
+  ]);
+  assert.equal(parsedGhContents.length, 1);
+  assert.equal(parsedGhContents[0].fileName, 'haryana_elevation_dem.glb');
+  assert.equal(parsedGhContents[0].name, 'Haryana Elevation DEM');
 });

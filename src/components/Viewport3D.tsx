@@ -8,6 +8,7 @@ import {
   MAX_ELEVATION_METERS,
   MIN_ELEVATION_METERS,
   MapClickPointInfo,
+  RepositoryModelItem,
   WaterLevelConfig,
   computeCameraFit,
   computeClickedMapPointInfo,
@@ -27,11 +28,17 @@ import {
 } from '../utils/proceduralModels';
 import { Upload, AlertCircle, X } from 'lucide-react';
 
+export interface SelectedRepoModelRequest {
+  model: RepositoryModelItem;
+  requestId: number;
+}
+
 export interface Viewport3DProps {
   zScale: number;
   waterConfig: WaterLevelConfig;
   colorConfig: ElevationColorConfig;
   uploadedFile: File | null;
+  selectedRepoModel: SelectedRepoModelRequest | null;
   resetCameraTrigger: number;
   resetModelTrigger: number;
   captureTrigger: number;
@@ -106,6 +113,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
   waterConfig,
   colorConfig,
   uploadedFile,
+  selectedRepoModel,
   resetCameraTrigger,
   resetModelTrigger,
   captureTrigger,
@@ -631,11 +639,126 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
   }, []);
 
   useEffect(() => {
-    if (uploadedFile) return;
+    if (uploadedFile || selectedRepoModel) return;
     callbacksRef.current.onLoadStart(DEFAULT_MODEL_FILE_NAME);
     const sampleGroup = buildDefaultModelGroup();
     mountAndFrameModel(sampleGroup, DEFAULT_MODEL_FILE_NAME, activeZScaleRef.current);
-  }, [uploadedFile, resetModelTrigger]);
+  }, [uploadedFile, selectedRepoModel, resetModelTrigger]);
+
+  // Download and load 3D model selected from the GitHub Repository models/ dropdown
+  useEffect(() => {
+    if (!selectedRepoModel) return;
+    const { model } = selectedRepoModel;
+
+    const validation = validateModelFileName(model.fileName);
+    if (!validation.valid) {
+      callbacksRef.current.onLoadError(
+        validation.error || 'Unsupported 3D model file format.'
+      );
+      return;
+    }
+
+    let isCancelled = false;
+    let stepTimer1 = 0;
+    let stepTimer2 = 0;
+
+    callbacksRef.current.onLoadStart(model.fileName);
+    callbacksRef.current.onLoadProgress(8);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', model.url, true);
+    xhr.responseType = 'arraybuffer';
+
+    xhr.onprogress = (event) => {
+      if (isCancelled) return;
+      const totalBytes =
+        event.lengthComputable && event.total > 0
+          ? event.total
+          : model.sizeBytes && model.sizeBytes > 0
+            ? model.sizeBytes
+            : 0;
+      if (totalBytes > 0) {
+        const pct = Math.min(
+          85,
+          Math.max(12, Math.round((event.loaded / totalBytes) * 85))
+        );
+        callbacksRef.current.onLoadProgress(pct);
+      } else {
+        callbacksRef.current.onLoadProgress(45);
+      }
+    };
+
+    xhr.onload = () => {
+      if (isCancelled) return;
+      if (xhr.status < 200 || xhr.status >= 300 || !xhr.response) {
+        callbacksRef.current.onLoadError(
+          `Failed to download "${model.fileName}" from repository (HTTP ${xhr.status}).`
+        );
+        return;
+      }
+
+      callbacksRef.current.onLoadProgress(72);
+
+      const arrayBuffer = xhr.response as ArrayBuffer;
+      const basePath = model.url.substring(0, model.url.lastIndexOf('/') + 1) || './models/';
+      const loader = new GLTFLoader();
+
+      stepTimer1 = window.setTimeout(() => {
+        if (isCancelled) return;
+        callbacksRef.current.onLoadProgress(92);
+
+        loader.parse(
+          arrayBuffer,
+          basePath,
+          (gltf) => {
+            if (isCancelled) return;
+            if (!gltf || !gltf.scene) {
+              callbacksRef.current.onLoadError(
+                `Unable to parse 3D scene graph from "${model.fileName}".`
+              );
+              return;
+            }
+            callbacksRef.current.onLoadProgress(100);
+            stepTimer2 = window.setTimeout(() => {
+              if (isCancelled) return;
+              mountAndFrameModel(
+                gltf.scene,
+                model.fileName,
+                activeZScaleRef.current,
+                [gltf.asset?.extras, gltf.userData]
+              );
+            }, 90);
+          },
+          (err) => {
+            if (isCancelled) return;
+            const detail =
+              err instanceof Error
+                ? err.message
+                : 'Corrupted or invalid glTF/GLB data';
+            callbacksRef.current.onLoadError(
+              `Failed to parse "${model.fileName}": ${detail}.`
+            );
+          }
+        );
+      }, 90);
+    };
+
+    xhr.onerror = () => {
+      if (isCancelled) return;
+      callbacksRef.current.onLoadError(
+        `Network error while downloading "${model.fileName}" from repository.`
+      );
+    };
+
+    xhr.send();
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(stepTimer1);
+      clearTimeout(stepTimer2);
+      xhr.abort();
+    };
+  }, [selectedRepoModel]);
 
   useEffect(() => {
     if (!uploadedFile) return;
@@ -1015,15 +1138,31 @@ export const Viewport3D: React.FC<Viewport3DProps> = React.memo(({
         <div
           role="status"
           aria-live="polite"
+          data-testid="model-loading-overlay"
           className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/80"
         >
-          <div className="w-64 rounded-xl bg-slate-900 border border-slate-800 p-4 shadow-xl text-center">
-            <div className="text-xs font-semibold text-slate-100 mb-2">
-              Loading 3D Model ({loadingProgress}%)
+          <div className="w-76 rounded-xl bg-slate-900 border border-slate-700 p-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-xs font-semibold text-slate-100 truncate">
+                Downloading &amp; Loading Model
+              </span>
+              <span
+                data-testid="loading-progress-percentage"
+                className="text-xs font-bold font-mono-tabular text-sky-400 shrink-0"
+              >
+                {loadingProgress}%
+              </span>
             </div>
-            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div
+              data-testid="loading-model-filename"
+              className="text-[11px] font-mono-tabular text-slate-400 truncate mb-2.5"
+            >
+              {loadedFileName}
+            </div>
+            <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700/60">
               <div
-                className="h-full bg-sky-400 transition-all duration-150"
+                data-testid="loading-progress-bar"
+                className="h-full bg-sky-400 transition-all duration-100"
                 style={{ width: `${Math.max(5, loadingProgress)}%` }}
               />
             </div>

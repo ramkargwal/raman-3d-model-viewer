@@ -1064,3 +1064,233 @@ export function computeCameraFit(
     far,
   };
 }
+
+export interface RepositoryModelItem {
+  /** File name inside the repository's models/ folder (e.g. 'india_topographic_dem.glb') */
+  fileName: string;
+  /** Human-readable display title */
+  name: string;
+  /** Relative or remote download URL for the model */
+  url: string;
+  /** Optional file size in bytes */
+  sizeBytes?: number;
+}
+
+export const REPOSITORY_MODELS_FOLDER = 'models';
+
+export const REPOSITORY_MODELS_MANIFEST_PATH = './models/manifest.json';
+
+/**
+ * Formats a .glb / .gltf file name into a clean, readable display title.
+ */
+export function formatModelDisplayName(fileName: string): string {
+  const base = fileName.replace(/\.(glb|gltf)$/i, '');
+  const words = base
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((word) =>
+      /^(dem|glb|gltf|3d|gis|qgis|asl)$/i.test(word)
+        ? word.toUpperCase()
+        : word.charAt(0).toUpperCase() + word.slice(1)
+    );
+  return words.length > 0 ? words.join(' ') : fileName;
+}
+
+/**
+ * Formats a byte size into a compact human-readable string (e.g. '340 KB' or '2.4 MB').
+ */
+export function formatFileSize(bytes?: number): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) {
+    return '';
+  }
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(1)} MB`;
+}
+
+export const DEFAULT_REPOSITORY_MODELS: readonly RepositoryModelItem[] = [
+  {
+    fileName: 'haryana_elevation_dem.glb',
+    name: 'Haryana Elevation DEM',
+    url: './models/haryana_elevation_dem.glb',
+  },
+  {
+    fileName: 'himalaya_shivalik_ridge.glb',
+    name: 'Himalaya Shivalik Ridge',
+    url: './models/himalaya_shivalik_ridge.glb',
+  },
+  {
+    fileName: 'india_topographic_dem.glb',
+    name: 'India Topographic DEM',
+    url: './models/india_topographic_dem.glb',
+  },
+];
+
+/**
+ * Detects a GitHub repository { owner, repo } from either an explicit "owner/repo" setting
+ * or a GitHub Pages URL (e.g. "https://<owner>.github.io/<repo>/").
+ */
+export function detectGitHubRepoFromLocation(
+  hostname: string,
+  pathname: string,
+  envRepo?: string
+): { owner: string; repo: string } | null {
+  if (envRepo && typeof envRepo === 'string') {
+    const cleaned = envRepo.trim().replace(/^https?:\/\/github\.com\//i, '');
+    const parts = cleaned.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      return { owner: parts[0], repo: parts[1].replace(/\.git$/i, '') };
+    }
+  }
+
+  const host = String(hostname || '').toLowerCase().trim();
+  if (host.endsWith('.github.io')) {
+    const owner = host.slice(0, -'.github.io'.length);
+    const pathSegments = String(pathname || '')
+      .split('/')
+      .filter(Boolean);
+    if (owner && pathSegments.length >= 1) {
+      return { owner, repo: pathSegments[0] };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Parses either a local/bundled models/manifest.json payload or a GitHub Contents API response array
+ * into a sorted, validated list of RepositoryModelItem entries (.glb / .gltf only).
+ */
+export function parseRepositoryModelsManifest(
+  payload: unknown
+): RepositoryModelItem[] {
+  const byFileName = new Map<string, RepositoryModelItem>();
+
+  const rawList: unknown[] = Array.isArray(payload)
+    ? payload
+    : payload &&
+        typeof payload === 'object' &&
+        Array.isArray((payload as { models?: unknown[] }).models)
+      ? (payload as { models: unknown[] }).models
+      : [];
+
+  for (const item of rawList) {
+    if (typeof item === 'string') {
+      const check = validateModelFileName(item);
+      if (!check.valid) continue;
+      byFileName.set(item, {
+        fileName: item,
+        name: formatModelDisplayName(item),
+        url: `./models/${encodeURIComponent(item)}`,
+      });
+      continue;
+    }
+
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawName = String(rec.fileName ?? rec.name ?? '').trim();
+    const check = validateModelFileName(rawName);
+    if (!check.valid) continue;
+
+    // If this is a GitHub Contents API entry, ignore directories
+    if (typeof rec.type === 'string' && rec.type !== 'file') continue;
+
+    const rawUrl =
+      typeof rec.url === 'string' && !rec.url.startsWith('https://api.github.com/')
+        ? rec.url
+        : typeof rec.download_url === 'string' && rec.download_url
+          ? rec.download_url
+          : `./models/${encodeURIComponent(rawName)}`;
+
+    const sizeVal = Number(rec.sizeBytes ?? rec.size);
+    const displayName =
+      typeof rec.name === 'string' &&
+      rec.name.trim() &&
+      rec.name.trim() !== rawName
+        ? rec.name.trim()
+        : formatModelDisplayName(rawName);
+
+    byFileName.set(rawName, {
+      fileName: rawName,
+      name: displayName,
+      url: rawUrl,
+      ...(Number.isFinite(sizeVal) && sizeVal > 0 ? { sizeBytes: sizeVal } : {}),
+    });
+  }
+
+  return Array.from(byFileName.values()).sort((a, b) =>
+    a.fileName.localeCompare(b.fileName)
+  );
+}
+
+/**
+ * Fetches all 3D models available in the repository's `models/` folder.
+ * Combines `./models/manifest.json` (auto-generated from `models/` and `public/models/`)
+ * with live GitHub Contents API discovery when hosted on GitHub Pages or configured via VITE_GITHUB_REPO.
+ */
+export async function fetchRepositoryModelsList(): Promise<RepositoryModelItem[]> {
+  const merged = new Map<string, RepositoryModelItem>();
+
+  try {
+    const res = await fetch(`${REPOSITORY_MODELS_MANIFEST_PATH}?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const parsed = parseRepositoryModelsManifest(data);
+      for (const m of parsed) {
+        merged.set(m.fileName, m);
+      }
+    }
+  } catch {
+    // Fallback handled below
+  }
+
+  if (typeof window !== 'undefined') {
+    const envRepo = (
+      import.meta as unknown as { env?: Record<string, string | undefined> }
+    ).env?.VITE_GITHUB_REPO;
+    const ghRepo = detectGitHubRepoFromLocation(
+      window.location.hostname,
+      window.location.pathname,
+      envRepo
+    );
+
+    if (ghRepo) {
+      for (const folderPath of ['models', 'public/models']) {
+        try {
+          const apiUrl = `https://api.github.com/repos/${encodeURIComponent(
+            ghRepo.owner
+          )}/${encodeURIComponent(ghRepo.repo)}/contents/${folderPath}`;
+          const res = await fetch(apiUrl, {
+            headers: { Accept: 'application/vnd.github.v3+json' },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const parsed = parseRepositoryModelsManifest(data);
+            for (const m of parsed) {
+              if (!merged.has(m.fileName)) {
+                merged.set(m.fileName, m);
+              }
+            }
+          }
+        } catch {
+          // Ignore network/rate-limit errors from GitHub API when manifest is already loaded
+        }
+      }
+    }
+  }
+
+  if (merged.size === 0) {
+    for (const fallback of DEFAULT_REPOSITORY_MODELS) {
+      merged.set(fallback.fileName, fallback);
+    }
+  }
+
+  return Array.from(merged.values()).sort((a, b) =>
+    a.fileName.localeCompare(b.fileName)
+  );
+}
+

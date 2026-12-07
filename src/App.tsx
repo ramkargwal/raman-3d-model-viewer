@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { TopToolbar } from './components/TopToolbar';
-import { Viewport3D } from './components/Viewport3D';
+import { SelectedRepoModelRequest, Viewport3D } from './components/Viewport3D';
 import { ControlPanel } from './components/ControlPanel';
 import { StatusBar } from './components/StatusBar';
 import {
@@ -9,10 +9,12 @@ import {
   DEFAULT_ELEVATION_COLOR_CONFIG,
   DEFAULT_QGIS_COLOR_MAP_ASSET_PATH,
   DEFAULT_QGIS_COLOR_MAP_FILE_NAME,
+  DEFAULT_REPOSITORY_MODELS,
   DEFAULT_WATER_LEVEL_CONFIG,
   DEFAULT_Z_SCALE_CONFIG,
   ElevationColorConfig,
   MapClickPointInfo,
+  RepositoryModelItem,
   WaterLevelConfig,
   ZScaleConfig,
   applyCustomWaterLevel,
@@ -20,6 +22,7 @@ import {
   applyElevationColorDomain,
   clampElevationColorRange,
   clampZScale,
+  fetchRepositoryModelsList,
   parseQgisColorMapText,
   validateModelFileName,
 } from './utils/viewerLogic';
@@ -38,6 +41,13 @@ export default function App() {
     ...DEFAULT_ELEVATION_COLOR_CONFIG,
   });
 
+  const [repositoryModels, setRepositoryModels] = useState<
+    readonly RepositoryModelItem[]
+  >(DEFAULT_REPOSITORY_MODELS);
+  const [isLoadingRepoModels, setIsLoadingRepoModels] = useState<boolean>(false);
+  const [selectedRepoModel, setSelectedRepoModel] =
+    useState<SelectedRepoModelRequest | null>(null);
+
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [loadedFileName, setLoadedFileName] = useState<string>(DEFAULT_MODEL_FILE_NAME);
   const [loadingStatus, setLoadingStatus] = useState<'Ready' | 'Loading' | 'Error'>('Ready');
@@ -50,6 +60,21 @@ export default function App() {
   const [resetCameraTrigger, setResetCameraTrigger] = useState<number>(0);
   const [resetModelTrigger, setResetModelTrigger] = useState<number>(0);
   const [captureTrigger, setCaptureTrigger] = useState<number>(0);
+
+  const handleRefreshRepoModels = useCallback(() => {
+    setIsLoadingRepoModels(true);
+    fetchRepositoryModelsList()
+      .then((models) => {
+        setRepositoryModels(models);
+      })
+      .finally(() => {
+        setIsLoadingRepoModels(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    handleRefreshRepoModels();
+  }, [handleRefreshRepoModels]);
 
   // Load attached QGIS color map file from public/assets/aistudio/haryana_color_48a943d1.txt
   useEffect(() => {
@@ -296,6 +321,20 @@ export default function App() {
     });
   }, []);
 
+  const handleSelectRepoModel = useCallback((model: RepositoryModelItem) => {
+    setErrorMessage(null);
+    setClickedPoint(null);
+    setHoveredPoint(null);
+    setUploadedFile(null);
+    setLoadingStatus('Loading');
+    setLoadingProgress(5);
+    setLoadedFileName(model.fileName);
+    setSelectedRepoModel((prev) => ({
+      model,
+      requestId: (prev?.requestId ?? 0) + 1,
+    }));
+  }, []);
+
   const handleUploadFile = useCallback((file: File) => {
     setErrorMessage(null);
     const check = validateModelFileName(file.name);
@@ -309,6 +348,7 @@ export default function App() {
     }
     setClickedPoint(null);
     setHoveredPoint(null);
+    setSelectedRepoModel(null);
     setUploadedFile(file);
   }, []);
 
@@ -328,6 +368,7 @@ export default function App() {
     setZScaleConfig({ ...DEFAULT_Z_SCALE_CONFIG });
     setColorConfig({ ...DEFAULT_ELEVATION_COLOR_CONFIG });
     setUploadedFile(null);
+    setSelectedRepoModel(null);
     setResetModelTrigger((prev) => prev + 1);
     setResetCameraTrigger((prev) => prev + 1);
   }, []);
@@ -365,6 +406,11 @@ export default function App() {
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
       <TopToolbar
+        repositoryModels={repositoryModels}
+        loadedFileName={loadedFileName}
+        isLoadingRepoModels={isLoadingRepoModels}
+        onSelectRepoModel={handleSelectRepoModel}
+        onRefreshRepoModels={handleRefreshRepoModels}
         onUploadFile={handleUploadFile}
         onCaptureScreenshot={handleCaptureScreenshot}
         onResetCamera={handleResetCamera}
@@ -377,6 +423,7 @@ export default function App() {
           waterConfig={waterConfig}
           colorConfig={colorConfig}
           uploadedFile={uploadedFile}
+          selectedRepoModel={selectedRepoModel}
           resetCameraTrigger={resetCameraTrigger}
           resetModelTrigger={resetModelTrigger}
           captureTrigger={captureTrigger}
