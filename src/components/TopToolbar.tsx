@@ -4,7 +4,6 @@ import {
   RotateCcw,
   RefreshCw,
   Camera,
-  Box,
   ChevronDown,
   FolderGit2,
   Check,
@@ -15,6 +14,7 @@ import {
   RepositoryModelItem,
   formatFileSize,
 } from '../utils/viewerLogic';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export interface TopToolbarProps {
   repositoryModels: readonly RepositoryModelItem[];
@@ -88,14 +88,21 @@ export const TopToolbar: React.FC<TopToolbarProps> = React.memo(
 
     return (
       <header className="relative z-30 flex items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-b border-slate-800 shrink-0">
-        <div className="flex items-center gap-2 shrink-0">
-          <Box className="w-5 h-5 text-sky-400 shrink-0" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          <img
+            src="./icon.svg"
+            alt="3D Model Viewer Icon"
+            data-testid="app-brand-icon"
+            className="w-6 h-6 rounded-md shrink-0 shadow-sm"
+          />
           <h1 className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap">
             3D Model Viewer
           </h1>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
+
           {/* Repository Models Dropdown Menu (linked to GitHub repository models/ folder) */}
           <div ref={dropdownRef} className="relative">
             <button
