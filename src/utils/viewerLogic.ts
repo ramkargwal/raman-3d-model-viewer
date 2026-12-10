@@ -168,7 +168,7 @@ export function resolveModelElevationBounds(
 
 export const DEFAULT_Z_SCALE_CONFIG: ZScaleConfig = {
   min: 0.1,
-  max: 5.0,
+  max: 200,
   scale: 1.0,
   step: 0.1,
 };
@@ -947,7 +947,7 @@ export function applyCustomZScale(
     };
   }
 
-  const safeScale = roundScale(Math.min(parsed, 100));
+  const safeScale = roundScale(Math.min(parsed, 10000));
   const nextMin = safeScale < currentConfig.min ? safeScale : currentConfig.min;
   const nextMax = safeScale > currentConfig.max ? safeScale : currentConfig.max;
 
@@ -1115,16 +1115,6 @@ export const DEFAULT_REPOSITORY_MODELS: readonly RepositoryModelItem[] = [
     fileName: 'haryana_elevation_dem.glb',
     name: 'Haryana Elevation DEM',
     url: './models/haryana_elevation_dem.glb',
-  },
-  {
-    fileName: 'himalaya_shivalik_ridge.glb',
-    name: 'Himalaya Shivalik Ridge',
-    url: './models/himalaya_shivalik_ridge.glb',
-  },
-  {
-    fileName: 'india_topographic_dem.glb',
-    name: 'India Topographic DEM',
-    url: './models/india_topographic_dem.glb',
   },
 ];
 

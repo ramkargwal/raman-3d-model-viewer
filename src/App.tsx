@@ -124,12 +124,9 @@ export default function App() {
   }, []);
 
   const handleResetZScale = useCallback(() => {
-    setZScaleConfig((prev) => ({
-      ...prev,
-      min: Math.min(prev.min, DEFAULT_Z_SCALE_CONFIG.scale),
-      max: Math.max(prev.max, DEFAULT_Z_SCALE_CONFIG.scale),
-      scale: DEFAULT_Z_SCALE_CONFIG.scale,
-    }));
+    setZScaleConfig({
+      ...DEFAULT_Z_SCALE_CONFIG,
+    });
   }, []);
 
   // Water Level handlers

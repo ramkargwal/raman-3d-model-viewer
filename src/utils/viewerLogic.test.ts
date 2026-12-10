@@ -35,7 +35,7 @@ import {
 
 test('default Z-axis exaggeration settings match specification', () => {
   assert.equal(DEFAULT_Z_SCALE_CONFIG.min, 0.1);
-  assert.equal(DEFAULT_Z_SCALE_CONFIG.max, 5.0);
+  assert.equal(DEFAULT_Z_SCALE_CONFIG.max, 200);
   assert.equal(DEFAULT_Z_SCALE_CONFIG.scale, 1.0);
   assert.equal(DEFAULT_Z_SCALE_CONFIG.step, 0.1);
 });
@@ -88,12 +88,12 @@ test('applyCustomZScale updates scale immediately and auto-expands min or max if
   assert.equal(within.valid, true);
   assert.equal(within.config.scale, 2.75);
   assert.equal(within.config.min, 0.1);
-  assert.equal(within.config.max, 5.0);
+  assert.equal(within.config.max, 200);
 
-  const aboveMax = applyCustomZScale(DEFAULT_Z_SCALE_CONFIG, '8.5');
+  const aboveMax = applyCustomZScale(DEFAULT_Z_SCALE_CONFIG, '250');
   assert.equal(aboveMax.valid, true);
-  assert.equal(aboveMax.config.scale, 8.5);
-  assert.equal(aboveMax.config.max, 8.5);
+  assert.equal(aboveMax.config.scale, 250);
+  assert.equal(aboveMax.config.max, 250);
 
   const belowMin = applyCustomZScale(DEFAULT_Z_SCALE_CONFIG, '0.05');
   assert.equal(belowMin.valid, true);

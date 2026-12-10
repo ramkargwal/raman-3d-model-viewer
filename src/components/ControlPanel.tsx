@@ -205,7 +205,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       setScaleError(null);
       return;
     }
-    const safeVal = roundScale(Math.min(parsed, 100));
+    const safeVal = roundScale(Math.min(parsed, 10000));
     onCustomZScaleInput(safeVal);
     setScaleInput(String(safeVal));
     setScaleError(null);
@@ -381,7 +381,24 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     return `linear-gradient(to right, ${stopsStr})`;
   }, [colorConfig.stops, colorConfig.distributionMode, colorConfig.interpolation]);
 
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
+
   const activePoint = clickedPoint ?? hoveredPoint;
+
+  if (isMinimized) {
+    return (
+      <button
+        type="button"
+        onClick={() => setIsMinimized(false)}
+        title="Expand Control Panel"
+        aria-label="Expand Control Panel"
+        data-testid="expand-control-panel-btn"
+        className="absolute top-3.5 right-3.5 z-10 flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700 text-sky-400 shadow-2xl transition-colors cursor-pointer"
+      >
+        <Sliders className="w-4 h-4 shrink-0" />
+      </button>
+    );
+  }
 
   return (
     <aside
@@ -398,18 +415,31 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              isScaleFocusedRef.current = false;
-              onResetZScale();
-              setScaleInput('1');
-            }}
-            className="flex items-center gap-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3 text-sky-400" />
-            <span>Reset</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                isScaleFocusedRef.current = false;
+                onResetZScale();
+                setScaleInput('1');
+              }}
+              className="flex items-center gap-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3 text-sky-400" />
+              <span>Reset</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              title="Minimize Control Panel"
+              aria-label="Minimize Control Panel"
+              data-testid="minimize-control-panel-btn"
+              className="flex items-center justify-center rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-slate-200 hover:text-white transition-colors cursor-pointer"
+            >
+              -
+            </button>
+          </div>
         </div>
 
         {/* Scale Input + Slider */}

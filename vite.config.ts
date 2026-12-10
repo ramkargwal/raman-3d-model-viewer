@@ -24,6 +24,8 @@ function syncAndBuildModelsManifest(rootDir: string) {
   fs.mkdirSync(rootModelsDir, {recursive: true});
   fs.mkdirSync(publicModelsDir, {recursive: true});
 
+  const rootModelFiles = new Set<string>();
+
   // Sync any .glb / .gltf files placed in root /models into /public/models
   if (fs.existsSync(rootModelsDir)) {
     for (const entry of fs.readdirSync(rootModelsDir)) {
@@ -31,28 +33,25 @@ function syncAndBuildModelsManifest(rootDir: string) {
         const srcPath = path.join(rootModelsDir, entry);
         const destPath = path.join(publicModelsDir, entry);
         const srcStat = fs.statSync(srcPath);
-        if (
-          srcStat.isFile() &&
-          (!fs.existsSync(destPath) ||
+        if (srcStat.isFile()) {
+          rootModelFiles.add(entry);
+          if (
+            !fs.existsSync(destPath) ||
             fs.statSync(destPath).size !== srcStat.size ||
-            fs.statSync(destPath).mtimeMs < srcStat.mtimeMs)
-        ) {
-          fs.copyFileSync(srcPath, destPath);
+            fs.statSync(destPath).mtimeMs < srcStat.mtimeMs
+          ) {
+            fs.copyFileSync(srcPath, destPath);
+          }
         }
       }
     }
   }
 
-  // Also ensure any .glb / .gltf files in /public/models exist in root /models
+  // Remove any .glb / .gltf files from /public/models that were deleted from root /models
   if (fs.existsSync(publicModelsDir)) {
     for (const entry of fs.readdirSync(publicModelsDir)) {
-      if (/\.(glb|gltf)$/i.test(entry)) {
-        const srcPath = path.join(publicModelsDir, entry);
-        const destPath = path.join(rootModelsDir, entry);
-        const srcStat = fs.statSync(srcPath);
-        if (srcStat.isFile() && !fs.existsSync(destPath)) {
-          fs.copyFileSync(srcPath, destPath);
-        }
+      if (/\.(glb|gltf)$/i.test(entry) && !rootModelFiles.has(entry)) {
+        fs.rmSync(path.join(publicModelsDir, entry), {force: true});
       }
     }
   }
@@ -62,11 +61,10 @@ function syncAndBuildModelsManifest(rootDir: string) {
     {fileName: string; name: string; url: string; sizeBytes: number}
   >();
 
-  for (const dir of [rootModelsDir, publicModelsDir]) {
-    if (!fs.existsSync(dir)) continue;
-    for (const entry of fs.readdirSync(dir)) {
+  if (fs.existsSync(rootModelsDir)) {
+    for (const entry of fs.readdirSync(rootModelsDir)) {
       if (!/\.(glb|gltf)$/i.test(entry)) continue;
-      const fullPath = path.join(dir, entry);
+      const fullPath = path.join(rootModelsDir, entry);
       const stat = fs.statSync(fullPath);
       if (!stat.isFile()) continue;
       fileMap.set(entry, {
